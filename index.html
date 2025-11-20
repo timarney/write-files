@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>File Lock Test - File System API</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            max-width: 800px;
+            margin: 50px auto;
+            padding: 20px;
+            line-height: 1.6;
+        }
+        button {
+            background: #0066cc;
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            font-size: 16px;
+            border-radius: 6px;
+            cursor: pointer;
+            margin: 10px 5px;
+        }
+        button:hover {
+            background: #0052a3;
+        }
+        button:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+        }
+        .log {
+            background: #f5f5f5;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            padding: 15px;
+            margin-top: 20px;
+            max-height: 400px;
+            overflow-y: auto;
+            font-family: 'Courier New', monospace;
+            font-size: 14px;
+        }
+        .log-entry {
+            margin: 5px 0;
+            padding: 5px;
+        }
+        .log-success {
+            color: #28a745;
+        }
+        .log-error {
+            color: #dc3545;
+            font-weight: bold;
+        }
+        .log-info {
+            color: #666;
+        }
+        .instructions {
+            background: #fff3cd;
+            border: 1px solid #ffc107;
+            border-radius: 4px;
+            padding: 15px;
+            margin: 20px 0;
+        }
+        h1 {
+            color: #333;
+        }
+        .status {
+            margin: 10px 0;
+            padding: 10px;
+            background: #e7f3ff;
+            border-radius: 4px;
+        }
+    </style>
+</head>
+<body>
+    <h1>🔒 File Lock Test - File System API</h1>
+    
+    <div class="instructions">
+        <h3>Test Instructions:</h3>
+        <p><strong>⚠️ Note:</strong> This demo requires the File System Access API, which is available in Chrome/Edge on desktop. Must be served over HTTPS or localhost.</p>
+        <ol>
+            <li>Click "Select Directory" to choose a folder</li>
+            <li>Click "Create & Write Test File" to create a file</li>
+            <li><strong>Open the file in Excel/TextEdit/another app</strong></li>
+            <li>Click "Try Writing (Should Fail)" to test the lock behavior</li>
+            <li>Close the file in the other app</li>
+            <li>Click "Try Writing (Should Succeed)" to verify it works when unlocked</li>
+        </ol>
+    </div>
+
+    <div class="status">
+        <strong>Selected Directory:</strong> <span id="dirStatus">None</span><br>
+        <strong>Test File:</strong> <span id="fileStatus">Not created</span>
+    </div>
+
+    <div>
+        <button id="selectDirBtn">📁 Select Directory</button>
+        <button id="createFileBtn" disabled>📝 Create & Write Test File</button>
+        <button id="tryWriteBtn" disabled>✍️ Try Writing (Should Fail When Locked)</button>
+        <button id="clearLogBtn">🗑️ Clear Log</button>
+    </div>
+    
+    <div style="margin: 15px 5px;">
+        <label for="rowCount" style="font-weight: 500; margin-right: 10px;">Number of rows to write:</label>
+        <input type="number" id="rowCount" min="1" max="10000" value="20" style="padding: 8px; font-size: 16px; width: 100px; border: 1px solid #ddd; border-radius: 4px;">
+    </div>
+
+    <div class="log" id="log"></div>
+
+    <script>
+        let dirHandle = null;
+        let fileHandle = null;
+        const TEST_FILENAME = 'test-file-lock.csv';
+
+        // DOM elements
+        const selectDirBtn = document.getElementById('selectDirBtn');
+        const createFileBtn = document.getElementById('createFileBtn');
+        const tryWriteBtn = document.getElementById('tryWriteBtn');
+        const clearLogBtn = document.getElementById('clearLogBtn');
+        const rowCountInput = document.getElementById('rowCount');
+        const logDiv = document.getElementById('log');
+        const dirStatus = document.getElementById('dirStatus');
+        const fileStatus = document.getElementById('fileStatus');
+
+        // Logging functions
+        function log(message, type = 'info') {
+            const entry = document.createElement('div');
+            entry.className = `log-entry log-${type}`;
+            const timestamp = new Date().toLocaleTimeString();
+            entry.textContent = `[${timestamp}] ${message}`;
+            logDiv.appendChild(entry);
+            logDiv.scrollTop = logDiv.scrollHeight;
+        }
+
+        function logSuccess(message) {
+            log('✅ ' + message, 'success');
+        }
+
+        function logError(message) {
+            log('❌ ' + message, 'error');
+        }
+
+        function logInfo(message) {
+            log('ℹ️ ' + message, 'info');
+        }
+
+        // Select directory
+        selectDirBtn.addEventListener('click', async () => {
+            try {
+                logInfo('Opening directory picker...');
+                dirHandle = await window.showDirectoryPicker({
+                    mode: 'readwrite'
+                });
+                
+                dirStatus.textContent = dirHandle.name;
+                createFileBtn.disabled = false;
+                logSuccess(`Directory selected: ${dirHandle.name}`);
+            } catch (error) {
+                if (error.name === 'AbortError') {
+                    logInfo('Directory selection cancelled');
+                } else {
+                    logError(`Failed to select directory: ${error.name} - ${error.message}`);
+                }
+            }
+        });
+
+        // Create test file
+        createFileBtn.addEventListener('click', async () => {
+            try {
+                logInfo(`Creating test file: ${TEST_FILENAME}...`);
+                
+                fileHandle = await dirHandle.getFileHandle(TEST_FILENAME, { create: true });
+                
+                const writable = await fileHandle.createWritable();
+                await writable.write('ID,Name,Email,Timestamp,Random Value\n');
+                await writable.close();
+                
+                fileStatus.textContent = TEST_FILENAME;
+                tryWriteBtn.disabled = false;
+                logSuccess('File created with CSV header!');
+                logInfo('👉 Now open this file in another application (Excel, TextEdit, etc.) and try writing again.');
+            } catch (error) {
+                logError(`Failed to create/write file: ${error.name} - ${error.message}`);
+                console.error('Full error:', error);
+            }
+        });
+
+        // Try writing to file (will fail if locked)
+        tryWriteBtn.addEventListener('click', async () => {
+            if (!fileHandle) {
+                logError('No file handle available');
+                return;
+            }
+
+            try {
+                const rowCount = parseInt(rowCountInput.value) || 209;
+                logInfo(`Starting CSV write process (${rowCount} rows with delays)...`);
+                tryWriteBtn.disabled = true;
+                
+                const writable = await fileHandle.createWritable({ keepExistingData: false });
+                
+                // Write CSV header
+                await writable.write('ID,Name,Email,Timestamp,Random Value\n');
+                logSuccess('CSV header written');
+                
+                // Write rows with random delay up to 3 seconds
+                for (let i = 1; i <= rowCount; i++) {
+                    const row = `${i},User${i},user${i}@example.com,${new Date().toISOString()},${Math.random().toFixed(4)}\n`;
+                    await writable.write(row);
+                    
+                    logInfo(`Wrote row ${i}/${rowCount}`);
+                    
+                    // Random delay between 0-3000ms (0-3 seconds)
+                    const delay = Math.floor(Math.random() * 3000);
+                    await new Promise(resolve => setTimeout(resolve, delay));
+                }
+                
+                await writable.close();
+                tryWriteBtn.disabled = false;
+                
+                logSuccess(`All ${rowCount} CSV rows written successfully!`);
+                logInfo('Check the file to see the CSV content.');
+            } catch (error) {
+                tryWriteBtn.disabled = false;
+                if (error.name === 'NoModificationAllowedError') {
+                    logError(`File is LOCKED! Error: ${error.name}`);
+                    logInfo('This means the file is open in another application that has exclusive access.');
+                    logInfo('Close the file in the other application and try again.');
+                } else if (error.name === 'NotAllowedError') {
+                    logError(`Permission denied! Error: ${error.name}`);
+                    logInfo('You may need to grant write permission to this directory.');
+                } else {
+                    logError(`Write failed: ${error.name} - ${error.message}`);
+                }
+                console.error('Full error:', error);
+            }
+        });
+
+        // Clear log
+        clearLogBtn.addEventListener('click', () => {
+            logDiv.innerHTML = '';
+            logInfo('Log cleared');
+        });
+
+        // Check browser support
+        function checkSupport() {
+            const isSecureContext = window.isSecureContext;
+            const hasAPI = 'showDirectoryPicker' in window;
+            
+            if (!isSecureContext) {
+                logError('❌ Not a secure context! File System Access API requires HTTPS or localhost.');
+                logInfo('This page must be served over HTTPS to work properly.');
+                selectDirBtn.disabled = true;
+                return false;
+            }
+            
+            if (!hasAPI) {
+                logError('❌ File System Access API is not supported in this browser!');
+                logInfo('Please use Chrome, Edge, or another Chromium-based browser on desktop.');
+                logInfo('Note: This API may not work on mobile browsers or in all contexts.');
+                selectDirBtn.disabled = true;
+                return false;
+            }
+            
+            logSuccess('✅ File System Access API is supported!');
+            logSuccess('✅ Secure context detected (HTTPS or localhost)');
+            logInfo('Click "Select Directory" to begin the test.');
+            return true;
+        }
+        
+        checkSupport();
+    </script>
+</body>
+</html>

@@ -1,0 +1,14 @@
+{
+  "name": "file-lock-test",
+  "version": "1.0.0",
+  "description": "File Lock Test using File System Access API",
+  "scripts": {
+    "start": "live-server --port=8080 --open=test-file-lock.html",
+    "deploy": "wrangler pages deploy . --project-name=file-lock-test",
+    "dev": "wrangler pages dev ."
+  },
+  "devDependencies": {
+    "live-server": "^1.2.2",
+    "wrangler": "^3.78.0"
+  }
+}
